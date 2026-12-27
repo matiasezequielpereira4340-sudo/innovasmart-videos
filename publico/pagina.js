@@ -23,15 +23,10 @@ if (!quieto && !ahorra) {
   new IntersectionObserver(([e]) => e.isIntersecting ? arranca() : vp.pause()).observe(vp);
 }
 
-/* vuelo real: cuadros de la toma + registro del dron */
+/* alejamiento: cuadros de la toma según el avance */
 const vuelo = $("#vuelo"), lienzo = $("#lienzo"), ctx = lienzo.getContext("2d");
-const R = window.REGISTRO, DUR = 14.28, chico = matchMedia("(max-width:820px)").matches;
-const N = chico ? 57 : 71, pre = chico ? "m" : "d", cuadros = [];
-const xy = i => [i / (R.length - 1) * 1000, 100 - (R[i][1] - 2.1) / (9.6 - 2.1) * 100];
-const trazo = R.map((_, i) => (i ? "L" : "M") + xy(i).map(n => n.toFixed(1)).join(" ")).join("");
-const [base, hecho] = $$("#perfil path");
-base.setAttribute("d", trazo); hecho.setAttribute("d", trazo);
-hecho.style.clipPath = "inset(-10px 100% -10px 0)";
+const chico = matchMedia("(max-width:820px)").matches;
+const N = chico ? 60 : 80, pre = chico ? "b" : "a", cuadros = [];
 const mide = i => new Promise(ok => { const im = new Image(); im.onload = () => { cuadros[i] = im; ok(); pide(); }; im.onerror = ok; im.src = "/vuelo/" + pre + String(i + 1).padStart(2, "0") + ".webp"; });
 let cargando = false;
 const cargar = async () => {
@@ -42,27 +37,23 @@ const cargar = async () => {
 };
 new IntersectionObserver(([e], o) => { if (e.isIntersecting) { cargar(); o.disconnect(); } }, { rootMargin: "120% 0px" }).observe(vuelo);
 const cerca = i => { for (let d = 0; d < N; d++) { if (cuadros[i - d]) return cuadros[i - d]; if (cuadros[i + d]) return cuadros[i + d]; } };
-const coma = n => n.toFixed(1).replace(".", ",");
-const intro = $("#intro"), caja = $(".caja"), lh = $("#lh"), ld = $("#ld"), lv = $("#lv"), punto = $("#punto");
+const intro = $("#intro"), caja = $(".caja"), fin = $("#fin");
 let ultimo = null, dib = -1;
 const pinta = () => {
   pend = false;
   cab.classList.toggle("fija", scrollY > 24);
   const rc = contacto.getBoundingClientRect();
   const r = vuelo.getBoundingClientRect(), dentro = r.top < 60 && r.bottom > innerHeight * .9;
-  mwa.classList.toggle("ve", scrollY > innerHeight * .8 && rc.top > innerHeight * .75 && !dentro);
+  mwa.classList.toggle("ve", scrollY > innerHeight * .8 && rc.top > innerHeight * .75 && !dentro && !$$(".visor video").some(v => !v.paused));
   if (r.top > innerHeight || r.bottom < 0) return;
   const p = Math.min(1, Math.max(0, -r.top / (r.height - innerHeight)));
   const im = cerca(Math.round(p * (N - 1)));
   if (im && (im !== ultimo || dib !== lienzo.width)) {
     const e = Math.max(lienzo.width / im.width, lienzo.height / im.height), w = im.width * e, h = im.height * e;
-    ctx.drawImage(im, (lienzo.width - w) / 2, (lienzo.height - h) * .3, w, h); ultimo = im; dib = lienzo.width;
+    ctx.drawImage(im, (lienzo.width - w) / 2, (lienzo.height - h) * .4, w, h); ultimo = im; dib = lienzo.width;
   }
-  const op = Math.min(1, Math.max(0, 1 - (p - .3) / .22)); intro.style.opacity = op; caja.style.setProperty("--t", op);
-  const s = p * (R.length - 1), i = Math.min(R.length - 2, Math.floor(s)), f = s - i, v = j => R[i][j] + (R[i + 1][j] - R[i][j]) * f;
-  ld.textContent = coma(v(0)); lh.textContent = coma(v(1)); lv.textContent = coma(v(2));
-  hecho.style.clipPath = "inset(-10px " + (100 - p * 100) + "% -10px 0)";
-  punto.style.left = p * 100 + "%"; punto.style.top = 100 - (v(1) - 2.1) / 7.5 * 100 + "%";
+  const op = Math.min(1, Math.max(0, 1 - (p - .22) / .2)); intro.style.opacity = op; caja.style.setProperty("--t", op);
+  fin.style.opacity = Math.min(1, Math.max(0, (p - .74) / .14));
 };
 let pend = false; const pide = () => { if (!pend) { pend = true; requestAnimationFrame(pinta); } };
 const talla = () => { const d = Math.min(devicePixelRatio || 1, 1.5); lienzo.width = lienzo.clientWidth * d; lienzo.height = lienzo.clientHeight * d; ultimo = null; pide(); };
@@ -70,18 +61,10 @@ addEventListener("resize", talla); addEventListener("scroll", pide, { passive: t
 
 /* reels */
 $$("[data-play]").forEach(b => b.onclick = () => {
-  const v = $("#" + b.dataset.play); v.controls = true; b.parentElement.classList.add("anda-v"); v.play().catch(() => {}); v.focus();
+  const v = $("#" + b.dataset.play); $$(".visor video").forEach(o => o !== v && o.pause()); v.controls = true; b.parentElement.classList.add("anda-v"); v.play().catch(() => {}); v.focus({ preventScroll: true }); b.parentElement.scrollIntoView({ block: "center", behavior: quieto ? "auto" : "smooth" });
 });
-const fl = $("#fletes");
-new IntersectionObserver(([e]) => { if (!e.isIntersecting) fl.pause(); }).observe(fl);
-const dlg = $("#dlg"), marco = $("#marco");
-$("#abre-padel").onclick = () => {
-  marco.innerHTML = '<iframe src="https://www.instagram.com/reel/DhDeC2GIhmj/embed/" title="Reel de Air Padel Belvedere en Instagram" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>';
-  dlg.showModal();
-};
-$("#cierra").onclick = () => dlg.close();
-dlg.onclick = e => { if (e.target === dlg) dlg.close(); };
-dlg.onclose = () => { marco.innerHTML = ""; };
+$$(".visor video").forEach(v => { v.onplay = v.onpause = pide; });
+$$(".visor video").forEach(v => new IntersectionObserver(([e]) => { if (!e.isIntersecting) v.pause(); }).observe(v));
 
 /* qué filmamos */
 const lista = $("#lista"), pant = $("#pantalla"), rot = $("#rot"), hechos = {}; let actual, visible = false;
